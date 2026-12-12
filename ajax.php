@@ -99,6 +99,15 @@ if (!empty($zbp->option['ZC_COMMENT_VERIFY_ENABLE'])) {
 }
 
 list($pid, $rid) = exyone_waline_reply_parts(isset($payload['replyid']) ? $payload['replyid'] : '0');
+$pid = trim((string) $pid);
+$rid = trim((string) $rid);
+if ($pid === '' || $pid === '0') {
+    $pid = '';
+    $rid = '';
+} elseif ($rid === '' || $rid === '0') {
+    // Waline 客户端回复时总会同时提交 pid 与 rid，缺一不可。
+    $rid = $pid;
+}
 
 $comment = array(
     'nick'    => $nick,
@@ -108,11 +117,9 @@ $comment = array(
     'url'     => exyone_waline_post_path($post),
     'ua'      => function_exists('GetGuestAgent') ? GetGuestAgent() : (isset($_SERVER['HTTP_USER_AGENT']) ? $_SERVER['HTTP_USER_AGENT'] : ''),
 );
-if ($pid !== '' && $pid !== '0') {
-    $comment['pid'] = $pid;
-}
-if ($rid !== '' && $rid !== '0') {
-    $comment['rid'] = $rid;
+if ($pid !== '') {
+    $comment['pid'] = exyone_waline_reply_id_value($pid);
+    $comment['rid'] = exyone_waline_reply_id_value($rid);
 }
 
 list($json, $error) = exyone_waline_api_add_comment($comment);

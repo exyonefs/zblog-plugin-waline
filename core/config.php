@@ -12,7 +12,7 @@ if (!defined('EXYONE_WALINE_CLIENT_VERSION')) {
 }
 
 if (!defined('EXYONE_WALINE_VERSION')) {
-    define('EXYONE_WALINE_VERSION', '1.0.5');
+    define('EXYONE_WALINE_VERSION', '1.0.6');
 }
 
 function exyone_waline_cfg_defaults()

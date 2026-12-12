@@ -13,6 +13,7 @@
 - `Filter_Plugin_ViewComments_Template`：ZBP 原生 AJAX 评论分页同样改为读取 Waline。
 - Waline 的 `children` 回复树会转换成 ZBP 评论模板可识别的子评论结构。
 - 前台原生评论表单通过 `assets/js/waline-bridge.js` 提交到插件的 `ajax.php`，再由插件调用 Waline `POST /api/comment`。
+- 回复评论时评论框会移动到被回复的评论下方，并按 Waline 的 `pid` / `rid` 规则写入楼中楼；取消回复后评论框回到原位。
 - Waline API 不可用时自动回退到 ZBP 原生评论，不影响页面打开。
 
 ## 方案二：官方 Waline 前台
@@ -58,6 +59,8 @@
 ## 版本
 
 完整变更记录见 [CHANGELOG.md](CHANGELOG.md)。
+
+1.0.6 — 修复 ZBP 原生模式下点击回复仍发表一级评论、URL 被追加 `#comment` 并跳转的问题；回复时评论框会移动到被回复评论下方，取消回复可还原，`pid`/`rid` 改为按 Waline 的数据类型提交。
 
 1.0.5 — 修复 `$zbp->header` / `$zbp->footer` 为 `null` 时资源不注入的问题（原生模式评论误提交到 ZBP、官方模式界面不显示）；官方模式增强容器定位与 PJAX 支持，原生模式桥接补充 submit 兜底。
 

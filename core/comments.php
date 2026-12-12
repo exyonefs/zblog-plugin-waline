@@ -63,12 +63,16 @@ function exyone_waline_plain_id($value)
 
 /**
  * ID 同时编码 objectId 与根评论 objectId，便于回复时还原 Waline 的 pid/rid。
+ * 传入的 objectId 必须已经过 exyone_waline_plain_id() 处理，避免重复编码。
  */
 function exyone_waline_comment_id($objectId, $rootObjectId = 0)
 {
-    $objectId = exyone_waline_plain_id($objectId);
-    $rootObjectId = exyone_waline_plain_id($rootObjectId);
-    if ($rootObjectId === '' || $rootObjectId === '0') {
+    $objectId = (string) $objectId;
+    $rootObjectId = (string) $rootObjectId;
+    if ($objectId === '') {
+        $objectId = 'x';
+    }
+    if ($rootObjectId === '') {
         $rootObjectId = '0';
     }
 
@@ -78,8 +82,11 @@ function exyone_waline_comment_id($objectId, $rootObjectId = 0)
 function exyone_waline_reply_parts($encodedId)
 {
     $encodedId = trim((string) $encodedId);
+    if ($encodedId === '' || $encodedId === '0') {
+        return array('0', '0');
+    }
     if (strpos($encodedId, 'w_') !== 0) {
-        return array($encodedId, '');
+        return array($encodedId, $encodedId);
     }
     $body = substr($encodedId, 2);
     $separator = strrpos($body, '__');
@@ -90,11 +97,28 @@ function exyone_waline_reply_parts($encodedId)
     }
     $pid = rawurldecode(substr($body, 0, $separator));
     $rid = rawurldecode(substr($body, $separator + 2));
+    if ($pid === '') {
+        return array('0', '0');
+    }
     if ($rid === '' || $rid === '0') {
         $rid = $pid;
     }
 
     return array($pid, $rid);
+}
+
+/**
+ * Waline 的 objectId 可能是数字也可能是字符串；数字必须按数字提交，
+ * 否则服务端按 objectId 查询父评论时可能匹配不到（评论会退化成一级评论）。
+ */
+function exyone_waline_reply_id_value($id)
+{
+    $id = trim((string) $id);
+    if ($id !== '' && preg_match('/^(?:0|[1-9][0-9]{0,14})$/', $id)) {
+        return (int) $id;
+    }
+
+    return $id;
 }
 
 function exyone_waline_item_time($item)
@@ -133,7 +157,7 @@ function exyone_waline_item_content($item)
     return '';
 }
 
-function exyone_waline_build_comment($item, $post, $parentObjectId, $rootObjectId, $level, &$floorCounter, $prebuiltChildren = null)
+function exyone_waline_build_comment($item, $post, $parentObjectId, $rootObjectId, $level, &$floorCounter, $prebuiltChildren = null, $parentCommentId = 0)
 {
     global $zbp;
 
@@ -151,8 +175,11 @@ function exyone_waline_build_comment($item, $post, $parentObjectId, $rootObjectI
         return null;
     }
 
-    $rootObjectId = exyone_waline_plain_id($rootObjectId);
-    $childRoot = ($rootObjectId !== '' && $rootObjectId !== '0') ? $rootObjectId : $objectId;
+    $rootObjectId = trim((string) $rootObjectId);
+    if ($rootObjectId === '') {
+        $rootObjectId = '0';
+    }
+    $childRoot = ($rootObjectId !== '0') ? $rootObjectId : $objectId;
 
     $comment = new ExyoneWalineComment();
     $comment->WalineId = $objectId;
@@ -160,7 +187,9 @@ function exyone_waline_build_comment($item, $post, $parentObjectId, $rootObjectI
     $comment->LogID = isset($post->ID) ? $post->ID : 0;
     $comment->Post = $post;
     $comment->PostTime = exyone_waline_item_time($item);
-    $comment->ParentID = $parentObjectId ? exyone_waline_comment_id($parentObjectId, $rootObjectId) : 0;
+    // 必须使用父评论自身的 ID，不能用“父 objectId + 当前根”拼装，
+    // 否则一级回复的 ParentID 会变成 w_<root>__<root>，与根评论 ID w_<root>__0 不一致。
+    $comment->ParentID = ($parentCommentId !== 0 && $parentCommentId !== '0' && $parentCommentId !== '') ? $parentCommentId : 0;
     $comment->RootID = ($rootObjectId !== '' && $rootObjectId !== '0') ? exyone_waline_comment_id($rootObjectId, 0) : 0;
     $comment->Level = (int) $level;
     $comment->FloorID = ((int) $level === 0) ? ++$floorCounter : 0;
@@ -224,7 +253,7 @@ function exyone_waline_build_comment($item, $post, $parentObjectId, $rootObjectI
     if (is_array($prebuiltChildren)) {
         $comment->Comments = $prebuiltChildren;
     } else {
-        $comment->Comments = exyone_waline_children_of($item, $post, $objectId, $childRoot, (int) $level + 1, $floorCounter);
+        $comment->Comments = exyone_waline_children_of($item, $post, $objectId, $childRoot, (int) $level + 1, $floorCounter, $comment->ID);
     }
 
     return $comment;
@@ -233,7 +262,7 @@ function exyone_waline_build_comment($item, $post, $parentObjectId, $rootObjectI
 /**
  * Waline 的 children 既可能是嵌套数组，也可能是按 pid 关联的平铺数组。
  */
-function exyone_waline_children_of($item, $post, $parentObjectId, $rootObjectId, $level, &$floorCounter)
+function exyone_waline_children_of($item, $post, $parentObjectId, $rootObjectId, $level, &$floorCounter, $parentCommentId = 0)
 {
     $list = (isset($item['children']) && is_array($item['children'])) ? $item['children'] : array();
     if (!$list) {
@@ -272,12 +301,12 @@ function exyone_waline_children_of($item, $post, $parentObjectId, $rootObjectId,
             $groups[$pid][] = $child;
         }
 
-        return exyone_waline_convert_group($groups, $parentObjectId, $post, $rootObjectId, $level, $floorCounter);
+        return exyone_waline_convert_group($groups, $parentObjectId, $post, $rootObjectId, $level, $floorCounter, $parentCommentId);
     }
 
     $result = array();
     foreach ($list as $child) {
-        $converted = exyone_waline_build_comment($child, $post, $parentObjectId, $rootObjectId, $level, $floorCounter);
+        $converted = exyone_waline_build_comment($child, $post, $parentObjectId, $rootObjectId, $level, $floorCounter, null, $parentCommentId);
         if ($converted !== null) {
             $result[] = $converted;
         }
@@ -286,7 +315,7 @@ function exyone_waline_children_of($item, $post, $parentObjectId, $rootObjectId,
     return $result;
 }
 
-function exyone_waline_convert_group(&$groups, $parentObjectId, $post, $rootObjectId, $level, &$floorCounter)
+function exyone_waline_convert_group(&$groups, $parentObjectId, $post, $rootObjectId, $level, &$floorCounter, $parentCommentId = 0)
 {
     $result = array();
     if (empty($groups[$parentObjectId])) {
@@ -297,8 +326,9 @@ function exyone_waline_convert_group(&$groups, $parentObjectId, $post, $rootObje
             continue;
         }
         $childObjectId = exyone_waline_plain_id($child['objectId']);
-        $children = exyone_waline_convert_group($groups, $childObjectId, $post, $rootObjectId, (int) $level + 1, $floorCounter);
-        $converted = exyone_waline_build_comment($child, $post, $parentObjectId, $rootObjectId, $level, $floorCounter, $children);
+        $childCommentId = exyone_waline_comment_id($childObjectId, $rootObjectId);
+        $children = exyone_waline_convert_group($groups, $childObjectId, $post, $rootObjectId, (int) $level + 1, $floorCounter, $childCommentId);
+        $converted = exyone_waline_build_comment($child, $post, $parentObjectId, $rootObjectId, $level, $floorCounter, $children, $parentCommentId);
         if ($converted !== null) {
             $result[] = $converted;
         }
