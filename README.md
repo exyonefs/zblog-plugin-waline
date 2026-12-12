@@ -1,0 +1,70 @@
+# Waline 评论桥接（exyone_waline）
+
+把 Z-BlogPHP 的评论数据源替换为 Waline 实例，提供两种可切换的前台方案：
+
+1. **ZBP 原生模板适配**：读取 Waline 数据，转换成 ZBP 评论模板变量，保留主题评论样式。
+2. **官方 Waline 前台**：直接注入官方 Waline 客户端与界面，覆盖 ZBP 评论区。界面和交互完全由 Waline 提供，不依赖主题评论模板，适合排障和追求稳定性的场景。
+
+两种方案共用同一份 Waline 数据，评论始终保存在 Waline。
+
+## 方案一：ZBP 原生模板适配
+
+- `Filter_Plugin_ViewPost_Template`：文章/页面详情页渲染前，用 Waline 评论覆盖 `comments` 模板标签、评论分页和 `article.CommNums`。
+- `Filter_Plugin_ViewComments_Template`：ZBP 原生 AJAX 评论分页同样改为读取 Waline。
+- Waline 的 `children` 回复树会转换成 ZBP 评论模板可识别的子评论结构。
+- 前台原生评论表单通过 `assets/js/waline-bridge.js` 提交到插件的 `ajax.php`，再由插件调用 Waline `POST /api/comment`。
+- Waline API 不可用时自动回退到 ZBP 原生评论，不影响页面打开。
+
+## 方案二：官方 Waline 前台
+
+- 通过 `socialcomment` 标签覆盖 ZBP 评论区。
+- 如果主题不读取 `socialcomment`，`assets/js/waline-official.js` 会隐藏原生评论块并挂载 Waline。
+- 官方客户端与样式默认从 unpkg 加载，也可在设置页切换为 jsDelivr。
+- 使用 Waline 自带评论框、分页、表情、登录和回复交互，不继承 ZBP 评论样式。
+- 排序、每页条数、缓存等 ZBP 适配参数在该模式下不生效。
+
+## 安装
+
+1. 将本目录放到 `zb_users/plugin/exyone_waline/`。
+2. 在 Z-BlogPHP 后台启用插件。
+3. 在后台插件管理界面进入本插件的设置页填写配置：
+   - **评论显示方案**：选择“ZBP 原生模板适配”或“官方 Waline 前台”。
+   - **官方客户端 CDN**：官方模式使用，默认 unpkg，可选 jsDelivr。
+   - **Waline serverURL**：例如 `https://waline.example.com`，也可填 `https://waline.example.com/api/`。
+   - **文章 path 模板**：默认 `{path}`，对应 Waline 官方客户端默认的 `window.location.pathname`。如果历史评论使用其他路径，可改为 `{id}`、`/post/{id}`、`{alias}` 等。
+   - ZBP 模式下按需要设置排序、每页条数、缓存时间。
+4. 清空 ZBP 缓存并刷新文章页。
+
+## path 占位符
+
+| 占位符 | 含义 |
+| --- | --- |
+| `{id}` | 文章/页面 ID |
+| `{alias}` | 文章别名，为空时退化为 ID |
+| `{path}` | 文章 URL 的 path 部分 |
+| `{url}` | 文章完整 URL |
+| `{host}` | 文章 URL 主机名 |
+| `{category}` | 分类别名或名称 |
+
+## 注意事项
+
+- 评论数据实际保存在 Waline，Z-BlogPHP 后台的评论管理页面不会显示这些评论。
+- ZBP 模式直接输出 Waline 返回的 `comment` 字段；官方模式由 Waline 客户端自行渲染。
+- 缓存文件位于 `zb_users/cache/exyone_waline/`，仅用于 ZBP 模式。
+- 插件会自动用 Z-BlogPHP 站点地址作为 Waline API 请求的 `Referer/Origin`。如果 Waline 服务端配置了 `SITE_URL` 且站点存在多个域名，请在设置页填写“站点 SITE_URL”，否则 API 会返回 `403 Forbidden`。
+- 本插件需要 PHP cURL 扩展（ZBP 模式读取评论时使用）。
+- 官方模式需要浏览器能访问所选 CDN；客户端版本固定为 `@waline/client@3.16.3`。某个 CDN 访问不畅时，请在设置页切换另一个。
+
+## 版本
+
+完整变更记录见 [CHANGELOG.md](CHANGELOG.md)。
+
+1.0.4 — 默认 CDN 改为 unpkg，与 Waline 官方文档保持一致；jsDelivr 保留为备用。
+
+1.0.3 — 移除内置 Waline 客户端资源，改为 jsDelivr / unpkg CDN 可选加载。
+
+1.0.2 — 新增官方 Waline 前台模式，两种方案后台切换。
+
+1.0.1 — 修复 Waline `SITE_URL` 校验 `Referer` 导致读不到评论的问题，新增“站点 SITE_URL”配置。
+
+1.0.0 — 首个版本：Waline 评论读取、原生表单代理发布、分页与缓存。

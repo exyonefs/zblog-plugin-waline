@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<plugin version="php">
+<id>exyone_waline</id>
+<name>Waline 评论桥接（Waline Bridge）</name>
+<url>https://blog.exyon.ee/</url>
+<note>两种评论方案并存 | ZBP 原生模板适配，或直接注入官方 Waline 前台覆盖评论区</note>
+<description>提供两种 Waline 评论接入方案：1) ZBP 原生模板适配：通过 Filter_Plugin_ViewPost_Template 与 Filter_Plugin_ViewComments_Template 读取 Waline 评论并转换为 Z-BlogPHP 评论模板变量，保留主题评论样式，原生评论表单代理到 Waline POST /api/comment；2) 官方 Waline 前台：通过 socialcomment 或前端脚本覆盖 ZBP 评论区，从 jsDelivr 或 unpkg 加载官方 Waline 客户端与样式，界面和交互完全由 Waline 提供，稳定性最高但不继承 ZBP 评论样式。支持文章 path 模板映射、缓存、Referer 校验、两种方案与 CDN 后台切换。作者：exyone（https://blog.exyon.ee/）。</description>
+<path>main.php</path>
+<include>include.php</include>
+<level>1</level>
+<author>
+  <name>exyone</name>
+  <email>exyone.dev@icloud.com</email>
+  <url>https://blog.exyon.ee/</url>
+</author>
+<source>
+  <name></name>
+  <email></email>
+  <url></url>
+</source>
+<adapted>173540</adapted>
+<version>1.0.4</version>
+<pubdate>2026-12-12</pubdate>
+<modified>2026-12-12</modified>
+<price>0</price>
+<phpver>7.4</phpver>
+<advanced>
+  <dependency></dependency>
+  <rewritefunctions></rewritefunctions>
+  <existsfunctions></existsfunctions>
+  <conflict></conflict>
+</advanced>
+<sidebars>
+  <sidebar1></sidebar1>
+  <sidebar2></sidebar2>
+  <sidebar3></sidebar3>
+  <sidebar4></sidebar4>
+  <sidebar5></sidebar5>
+  <sidebar6></sidebar6>
+  <sidebar7></sidebar7>
+  <sidebar8></sidebar8>
+  <sidebar9></sidebar9>
+</sidebars>
+</plugin>
