@@ -68,6 +68,17 @@
         if (input) {
             input.value = replyId;
         }
+        // 主题 / 其他脚本可能会改写 #inpRevID，插件自己也留一份回复目标。
+        var form = getForm();
+        if (form) {
+            if (replyId === '0') {
+                if (form.removeAttribute) {
+                    form.removeAttribute('data-exyone-reply-id');
+                }
+            } else if (form.setAttribute) {
+                form.setAttribute('data-exyone-reply-id', replyId);
+            }
+        }
         setCancelVisible(replyId !== '0');
     }
 
@@ -296,6 +307,58 @@
         }, 1400);
     }
 
+    /**
+     * 把 w_<objectId>__<rootObjectId> 拆成 Waline 需要的 pid / rid。
+     */
+    function replyParts(id) {
+        id = normalizeId(id);
+        if (id === '0') {
+            return { pid: '', rid: '' };
+        }
+        var body = id.indexOf('w_') === 0 ? id.slice(2) : id;
+        var separator = body.lastIndexOf('__');
+        var pid = body;
+        var rid = '';
+        if (separator >= 0) {
+            pid = body.slice(0, separator);
+            rid = body.slice(separator + 2);
+        }
+        try {
+            pid = decodeURIComponent(pid);
+        } catch (error) {
+            /* 保持原值 */
+        }
+        try {
+            rid = decodeURIComponent(rid);
+        } catch (error2) {
+            /* 保持原值 */
+        }
+        if (pid === '') {
+            return { pid: '', rid: '' };
+        }
+        if (rid === '' || rid === '0') {
+            rid = pid;
+        }
+
+        return { pid: pid, rid: rid };
+    }
+
+    /**
+     * 兜底：评论框被移动到某条评论下时，从 DOM 位置反推回复目标。
+     */
+    function domReplyId(form) {
+        var box = document.getElementById('divCommentPost') || form;
+        var node = box ? box.parentNode : null;
+        while (node && node !== document.body) {
+            if (node.id && node.id.indexOf('cmt') === 0 && node.id.length > 3) {
+                return node.id.slice(3);
+            }
+            node = node.parentNode;
+        }
+
+        return '0';
+    }
+
     function buildPayload(form) {
         var data;
         try {
@@ -307,9 +370,16 @@
         var action = form.getAttribute('action') || '';
         var keyMatch = action.match(/[?&](?:key|cmtkey)=([^&]*)/);
         var rid = normalizeId(readField(data, 'inpRevID'));
+        if (rid === '0' && form.getAttribute) {
+            rid = normalizeId(form.getAttribute('data-exyone-reply-id'));
+        }
         if (rid === '0') {
             rid = replyId;
         }
+        if (rid === '0') {
+            rid = domReplyId(form);
+        }
+        var parts = replyParts(rid);
 
         return {
             postid: readField(data, 'inpId').trim(),
@@ -318,6 +388,9 @@
             link: readField(data, 'inpHomePage').trim(),
             content: readField(data, 'txaArticle').trim(),
             replyid: rid,
+            // 直接带上父评论 / 根评论 ID，服务端不再只能依赖 replyid 的字符串解析。
+            pid: parts.pid,
+            rid: parts.rid,
             verify: readField(data, 'inpVerify'),
             cmtkey: keyMatch ? decodeURIComponent(keyMatch[1]) : ''
         };
@@ -389,7 +462,9 @@
                     throw new Error('HTTP ' + response.status);
                 }
                 if (result.errno) {
-                    throw new Error(result.errmsg || '评论提交失败');
+                    var failure = new Error(result.errmsg || '评论提交失败');
+                    failure.errno = result.errno;
+                    throw failure;
                 }
 
                 return result;
@@ -399,6 +474,12 @@
             resetForm(form);
             refreshComments(payload.postid);
         }).catch(function (error) {
+            if (error && error.errno === 504) {
+                // 服务端写入超时但很可能已经落库：提示并刷新，不诱导用户重复提交。
+                window.alert(error.message || '评论可能已经提交，请刷新页面确认');
+                refreshComments(payload.postid);
+                return;
+            }
             window.alert('评论提交失败：' + (error && error.message ? error.message : '网络错误'));
         }).then(function () {
             posting = false;

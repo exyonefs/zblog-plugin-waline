@@ -12,6 +12,9 @@ require_once dirname(__FILE__) . '/core/comments.php';
 
 $zbp->Load();
 
+// Waline 的“响应前落盘”存储写入较慢，发布评论 + 超时复核可能超过 PHP 默认执行时间。
+@set_time_limit(120);
+
 header('Content-Type: application/json; charset=utf-8');
 
 function exyone_waline_ajax_out($errno, $errmsg, $data = null)
@@ -98,36 +101,80 @@ if (!empty($zbp->option['ZC_COMMENT_VERIFY_ENABLE'])) {
     }
 }
 
-list($pid, $rid) = exyone_waline_reply_parts(isset($payload['replyid']) ? $payload['replyid'] : '0');
+$rawReplyId = (isset($payload['replyid']) && is_scalar($payload['replyid'])) ? (string) $payload['replyid'] : '0';
+list($pid, $rid) = exyone_waline_reply_parts($rawReplyId);
+// 前端会额外直接提交 pid/rid；优先采用，避免 replyid 解析差异导致回复丢失父级。
+if (isset($payload['pid']) && is_scalar($payload['pid']) && trim((string) $payload['pid']) !== '' && trim((string) $payload['pid']) !== '0') {
+    $pid = trim((string) $payload['pid']);
+}
+if (isset($payload['rid']) && is_scalar($payload['rid']) && trim((string) $payload['rid']) !== '' && trim((string) $payload['rid']) !== '0') {
+    $rid = trim((string) $payload['rid']);
+}
 $pid = trim((string) $pid);
 $rid = trim((string) $rid);
 if ($pid === '' || $pid === '0') {
     $pid = '';
     $rid = '';
 } elseif ($rid === '' || $rid === '0') {
-    // Waline 客户端回复时总会同时提交 pid 与 rid，缺一不可。
+    // Waline 建树用的是 rid，只带 pid 不带 rid 的评论会被当成一级评论。
     $rid = $pid;
 }
+
+$postPath = exyone_waline_post_path($post);
 
 $comment = array(
     'nick'    => $nick,
     'mail'    => $mail,
     'link'    => $link,
     'comment' => $content,
-    'url'     => exyone_waline_post_path($post),
+    'url'     => $postPath,
     'ua'      => function_exists('GetGuestAgent') ? GetGuestAgent() : (isset($_SERVER['HTTP_USER_AGENT']) ? $_SERVER['HTTP_USER_AGENT'] : ''),
 );
 if ($pid !== '') {
-    $comment['pid'] = exyone_waline_reply_id_value($pid);
-    $comment['rid'] = exyone_waline_reply_id_value($rid);
+    $parent = exyone_waline_api_find_comment($postPath, $pid);
+    if (is_array($parent) && isset($parent['objectId'])) {
+        // 使用 Waline 返回的原始类型（数字/字符串），并取父评论真正的 rid。
+        $pid = $parent['objectId'];
+        $rid = (!empty($parent['rid']) && (string) $parent['rid'] !== '0') ? $parent['rid'] : $pid;
+    } else {
+        $pid = exyone_waline_reply_id_value($pid);
+        $rid = exyone_waline_reply_id_value($rid);
+    }
+    $comment['pid'] = $pid;
+    $comment['rid'] = $rid;
 }
 
-list($json, $error) = exyone_waline_api_add_comment($comment);
+if (exyone_waline_cfg_get('debug', 0)) {
+    error_log('[ExyoneWaline] reply: replyid=' . json_encode($rawReplyId)
+        . ' pid=' . (isset($comment['pid']) ? json_encode($comment['pid']) : 'null')
+        . ' rid=' . (isset($comment['rid']) ? json_encode($comment['rid']) : 'null'));
+}
+
+$startedAt = time();
+list($json, $error, $curlErrno) = exyone_waline_api_add_comment($comment);
 if ($error !== null) {
+    // 响应丢失不等于发表失败（GitHub CSV 等存储在响应前落盘），先回查确认一次。
+    if (exyone_waline_error_maybe_saved($error, $curlErrno)) {
+        sleep(2);
+        if (exyone_waline_comment_was_saved($postPath, $comment, $startedAt)) {
+            exyone_waline_cache_flush();
+            exyone_waline_ajax_out(0, 'ok', null);
+        }
+    }
+    // 任何不确定的失败都清一次缓存，避免页面继续显示旧评论列表。
+    exyone_waline_cache_flush();
+    if (exyone_waline_is_timeout_error($error, $curlErrno)) {
+        exyone_waline_ajax_out(504, 'Waline 响应超时，评论可能已经提交，请刷新页面确认');
+    }
     exyone_waline_ajax_out(502, $error);
 }
 if (!empty($json['errno'])) {
     exyone_waline_ajax_out(502, isset($json['errmsg']) ? (string) $json['errmsg'] : 'Waline 发布失败');
+}
+
+if (exyone_waline_cfg_get('debug', 0) && isset($json['data']) && is_array($json['data'])) {
+    error_log('[ExyoneWaline] saved: pid=' . json_encode(isset($json['data']['pid']) ? $json['data']['pid'] : null)
+        . ' rid=' . json_encode(isset($json['data']['rid']) ? $json['data']['rid'] : null));
 }
 
 exyone_waline_cache_flush();
