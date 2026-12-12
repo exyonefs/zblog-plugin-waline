@@ -14,6 +14,27 @@ function exyone_waline_debug_log($message)
     }
 }
 
+/**
+ * Z-BlogPHP 核心不会给 $zbp->header / $zbp->footer 赋初值，默认是 null；
+ * 直接 isset() 判断会得到 false，导致资源永远注入不出去。
+ */
+function exyone_waline_prepare_asset_slots()
+{
+    global $zbp;
+
+    if (!isset($zbp) || !is_object($zbp)) {
+        return false;
+    }
+    if (!isset($zbp->header) || $zbp->header === null) {
+        $zbp->header = '';
+    }
+    if (!isset($zbp->footer) || $zbp->footer === null) {
+        $zbp->footer = '';
+    }
+
+    return true;
+}
+
 function exyone_waline_view_post_template(&$template)
 {
     exyone_waline_apply_template($template, false);
@@ -121,11 +142,15 @@ function exyone_waline_apply_official_mode(&$template)
 
     $serverUrl = exyone_waline_server_url();
     $path = exyone_waline_post_path($article);
+    $clientUrl = exyone_waline_cdn_script_url();
 
     $html = '<div id="exyone-waline-app" class="exyone-waline-official"'
         . ' data-server-url="' . htmlspecialchars($serverUrl, ENT_QUOTES, 'UTF-8') . '"'
-        . ' data-path="' . htmlspecialchars($path, ENT_QUOTES, 'UTF-8') . '"></div>';
+        . ' data-path="' . htmlspecialchars($path, ENT_QUOTES, 'UTF-8') . '"'
+        . ' data-client-url="' . htmlspecialchars($clientUrl, ENT_QUOTES, 'UTF-8') . '"'
+        . ' data-lang="zh-CN"></div>';
 
+    $zbp->socialcomment = $html;
     $template->SetTags('socialcomment', $html);
     $template->SetTags('comments', array());
     $template->SetTags('pagebar', null);
@@ -136,14 +161,15 @@ function exyone_waline_apply_official_mode(&$template)
         'serverURL' => $serverUrl,
         'path'      => $path,
         'lang'      => 'zh-CN',
-        'clientURL' => exyone_waline_cdn_script_url(),
+        'clientURL' => $clientUrl,
     );
     $json = json_encode($config, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
-    if ($json === false || !isset($zbp->footer)) {
+    if ($json === false || !exyone_waline_prepare_asset_slots()) {
         return;
     }
     if (strpos((string) $zbp->footer, 'id="exyone-waline-config"') === false) {
-        $zbp->footer .= '<script type="application/json" id="exyone-waline-config">' . $json . '</script>' . "\r\n";
+        // 配置必须排在官方客户端加载器之前，确保模块脚本执行时已能读到。
+        $zbp->footer = '<script type="application/json" id="exyone-waline-config">' . $json . '</script>' . "\r\n" . $zbp->footer;
     }
 }
 
@@ -154,14 +180,17 @@ function exyone_waline_inject_frontend_assets()
     if (!exyone_waline_cfg_get('enabled', 1)) {
         return;
     }
+    if (!exyone_waline_prepare_asset_slots()) {
+        return;
+    }
 
     if (exyone_waline_cfg_get('render_mode', 'zbp') === 'waline') {
-        if (isset($zbp->header) && strpos((string) $zbp->header, 'id="exyone-waline-official-css"') === false) {
+        if (strpos((string) $zbp->header, 'id="exyone-waline-official-css"') === false) {
             $css = exyone_waline_cdn_style_url();
             $zbp->header .= '<link rel="stylesheet" id="exyone-waline-official-css" href="'
                 . htmlspecialchars($css, ENT_QUOTES, 'UTF-8') . '" type="text/css" />' . "\r\n";
         }
-        if (isset($zbp->footer) && strpos((string) $zbp->footer, 'id="exyone-waline-official-js"') === false) {
+        if (strpos((string) $zbp->footer, 'id="exyone-waline-official-js"') === false) {
             $version = (string) @filemtime(dirname(__FILE__) . '/../assets/js/waline-official.js');
             if ($version === '') {
                 $version = '1.0.0';
@@ -174,9 +203,6 @@ function exyone_waline_inject_frontend_assets()
     }
 
     if (!exyone_waline_cfg_get('proxy_posts', 1)) {
-        return;
-    }
-    if (!isset($zbp->footer)) {
         return;
     }
 

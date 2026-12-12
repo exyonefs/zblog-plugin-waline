@@ -59,6 +59,8 @@
 
 完整变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
+1.0.5 — 修复 `$zbp->header` / `$zbp->footer` 为 `null` 时资源不注入的问题（原生模式评论误提交到 ZBP、官方模式界面不显示）；官方模式增强容器定位与 PJAX 支持，原生模式桥接补充 submit 兜底。
+
 1.0.4 — 默认 CDN 改为 unpkg，与 Waline 官方文档保持一致；jsDelivr 保留为备用。
 
 1.0.3 — 移除内置 Waline 客户端资源，改为 jsDelivr / unpkg CDN 可选加载。

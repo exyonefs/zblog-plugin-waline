@@ -138,7 +138,7 @@ $values = array(
           <td>官方客户端 CDN</td>
           <td>
             <select name="exyone_waline[cdn_provider]">
-              <option value="unpkg" <?php echo $values['cdn_provider'] === 'unpkg' ? 'selected="selected"' : ''; ?>>unpkg（官方默认）</option>
+              <option value="unpkg" <?php echo $values['cdn_provider'] === 'unpkg' ? 'selected="selected"' : ''; ?>>unpkg（默认）</option>
               <option value="jsdelivr" <?php echo $values['cdn_provider'] === 'jsdelivr' ? 'selected="selected"' : ''; ?>>jsDelivr（备用）</option>
             </select>
             <br /><small>仅官方 Waline 模式使用，从所选 CDN 加载 <code>@waline/client@<?php echo exyone_waline_admin_esc(EXYONE_WALINE_CLIENT_VERSION); ?></code>。某个 CDN 访问不畅时可切换另一个。</small>
@@ -191,7 +191,7 @@ $values = array(
         </tr>
       </table>
     </form>
-    <p class="postbottom">插件版本：1.0.0　|　API：GET /api/comment、POST /api/comment</p>
+    <p class="postbottom">插件版本：<?php echo exyone_waline_admin_esc(EXYONE_WALINE_VERSION); ?>　|　API：GET /api/comment、POST /api/comment</p>
   </div>
 </div>
 
