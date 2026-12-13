@@ -1,6 +1,6 @@
 <?php
 /**
- * Waline 评论桥接 —— 后台设置页
+ * Waline 评论桥接插件：后台设置页
  */
 
 require_once dirname(__FILE__) . '/../../../zb_system/function/c_system_base.php';
@@ -86,7 +86,7 @@ if (isset($_POST['save'])) {
     Redirect($settingsUrl);
 }
 
-$blogtitle = 'Waline 评论桥接';
+$blogtitle = 'Waline 评论桥接设置';
 require $blogpath . 'zb_system/admin/admin_header.php';
 require $blogpath . 'zb_system/admin/admin_top.php';
 
@@ -106,12 +106,12 @@ $values = array(
 );
 ?>
 <div id="divMain">
-  <div class="divHeader">Waline 评论桥接</div>
+  <div class="divHeader">Waline 评论桥接设置</div>
   <div class="SubMenu"></div>
   <div id="divMain2">
-    <p>插件提供两种评论显示方案：<strong>ZBP 原生模板适配</strong>保留主题评论样式，但依赖主题的评论模板和评论对象结构；<strong>官方 Waline 前台</strong>直接加载官方客户端并覆盖 ZBP 评论区，界面和交互完全由 Waline 提供，稳定性最高但不继承 ZBP 评论样式。评论数据始终保存在 Waline，Z-BlogPHP 后台评论管理不会看到这些评论。</p>
+    <p>插件提供两种评论显示方案：<strong>Z-BlogPHP 原生模板适配</strong>会保留主题评论样式，但依赖主题的评论模板与评论对象结构；<strong>官方 Waline 前台</strong>直接加载官方客户端并覆盖 Z-BlogPHP 评论区，界面与交互完全由 Waline 提供，稳定性最高，但不继承 Z-BlogPHP 评论样式。评论数据始终保存在 Waline 中，Z-BlogPHP 后台评论管理不会显示这些评论。</p>
     <?php if ($values['server_url'] === '') { ?>
-    <p style="color:#c00;">请先填写 Waline serverURL，例如 <code>https://waline.example.com</code>。未配置时前台自动使用 Z-BlogPHP 原生评论。</p>
+    <p style="color:#c00;">请先填写 Waline serverURL（例如 <code>https://waline.example.com</code>）。未配置时，前台将自动使用 Z-BlogPHP 原生评论。</p>
     <?php } ?>
     <form method="post" action="<?php echo exyone_waline_admin_esc($settingsUrl); ?>">
       <input type="hidden" name="csrfToken" value="<?php echo exyone_waline_admin_esc(method_exists($zbp, 'GetCSRFToken') ? $zbp->GetCSRFToken() : ''); ?>" />
@@ -122,16 +122,16 @@ $values = array(
         </tr>
         <tr>
           <td>启用评论桥接</td>
-          <td><label><input type="checkbox" name="exyone_waline[enabled]" value="1" <?php echo $values['enabled'] ? 'checked="checked"' : ''; ?> /> 启用后，前台评论区由 Waline 接管</label></td>
+          <td><label><input type="checkbox" name="exyone_waline[enabled]" value="1" <?php echo $values['enabled'] ? 'checked="checked"' : ''; ?> /> 启用后，前台评论区将由 Waline 接管</label></td>
         </tr>
         <tr>
           <td>评论显示方案</td>
           <td>
             <select name="exyone_waline[render_mode]">
-              <option value="zbp" <?php echo $values['render_mode'] === 'zbp' ? 'selected="selected"' : ''; ?>>ZBP 原生模板适配（保留主题评论样式）</option>
-              <option value="waline" <?php echo $values['render_mode'] === 'waline' ? 'selected="selected"' : ''; ?>>官方 Waline 前台（覆盖 ZBP 评论区，推荐排障）</option>
+              <option value="zbp" <?php echo $values['render_mode'] === 'zbp' ? 'selected="selected"' : ''; ?>>Z-BlogPHP 原生模板适配（保留主题评论样式）</option>
+              <option value="waline" <?php echo $values['render_mode'] === 'waline' ? 'selected="selected"' : ''; ?>>官方 Waline 前台（覆盖 Z-BlogPHP 评论区，推荐用于问题排查）</option>
             </select>
-            <br /><small>ZBP 模式读取 Waline 数据并套用主题评论模板；官方模式直接注入 Waline 官方前台，不依赖主题评论模板。排序、每页条数、缓存仅用于 ZBP 模式。</small>
+            <br /><small>Z-BlogPHP 模式会读取 Waline 数据并套用主题评论模板；官方模式直接注入 Waline 官方前台，不依赖主题评论模板。排序、每页条数与缓存仅适用于 Z-BlogPHP 模式。</small>
           </td>
         </tr>
         <tr>
@@ -141,20 +141,20 @@ $values = array(
               <option value="unpkg" <?php echo $values['cdn_provider'] === 'unpkg' ? 'selected="selected"' : ''; ?>>unpkg（默认）</option>
               <option value="jsdelivr" <?php echo $values['cdn_provider'] === 'jsdelivr' ? 'selected="selected"' : ''; ?>>jsDelivr（备用）</option>
             </select>
-            <br /><small>仅官方 Waline 模式使用，从所选 CDN 加载 <code>@waline/client@<?php echo exyone_waline_admin_esc(EXYONE_WALINE_CLIENT_VERSION); ?></code>。某个 CDN 访问不畅时可切换另一个。</small>
+            <br /><small>仅官方 Waline 模式使用，将从所选 CDN 加载 <code>@waline/client@<?php echo exyone_waline_admin_esc(EXYONE_WALINE_CLIENT_VERSION); ?></code>。若某个 CDN 访问不畅，可切换至另一个。</small>
           </td>
         </tr>
         <tr>
           <td>Waline serverURL</td>
-          <td><input type="text" name="exyone_waline[server_url]" value="<?php echo exyone_waline_admin_esc($values['server_url']); ?>" size="60" placeholder="https://waline.example.com" /><br /><small>可填写服务根地址或已包含 <code>/api</code> 的地址。</small></td>
+          <td><input type="text" name="exyone_waline[server_url]" value="<?php echo exyone_waline_admin_esc($values['server_url']); ?>" size="60" placeholder="https://waline.example.com" /><br /><small>可填写服务根地址，或填写已包含 <code>/api</code> 的地址。</small></td>
         </tr>
         <tr>
           <td>站点 SITE_URL（Referer）</td>
-          <td><input type="text" name="exyone_waline[site_url]" value="<?php echo exyone_waline_admin_esc($values['site_url']); ?>" size="60" placeholder="<?php echo exyone_waline_admin_esc(isset($zbp->host) ? $zbp->host : 'https://blog.example.com'); ?>" /><br /><small>留空时自动使用 Z-BlogPHP 站点地址。若 Waline 服务端配置了 <code>SITE_URL</code> 并校验来源，请填写与之一致的域名，否则 API 会返回 403 Forbidden。</small></td>
+          <td><input type="text" name="exyone_waline[site_url]" value="<?php echo exyone_waline_admin_esc($values['site_url']); ?>" size="60" placeholder="<?php echo exyone_waline_admin_esc(isset($zbp->host) ? $zbp->host : 'https://blog.example.com'); ?>" /><br /><small>留空时自动使用 Z-BlogPHP 站点地址。若 Waline 服务端配置了 <code>SITE_URL</code> 并校验来源，请填写与之一致的域名，否则 API 将返回 403 Forbidden。</small></td>
         </tr>
         <tr>
           <td>文章 path 模板</td>
-          <td><input type="text" name="exyone_waline[path_template]" value="<?php echo exyone_waline_admin_esc($values['path_template']); ?>" size="60" /><br /><small>默认 <code>{path}</code>，与 Waline 客户端默认的 <code>window.location.pathname</code> 一致。可用占位符：<code>{id}</code>、<code>{alias}</code>、<code>{path}</code>、<code>{url}</code>、<code>{host}</code>、<code>{category}</code>。</small></td>
+          <td><input type="text" name="exyone_waline[path_template]" value="<?php echo exyone_waline_admin_esc($values['path_template']); ?>" size="60" /><br /><small>默认值为 <code>{path}</code>，与 Waline 客户端默认的 <code>window.location.pathname</code> 一致。可用占位符：<code>{id}</code>、<code>{alias}</code>、<code>{path}</code>、<code>{url}</code>、<code>{host}</code>、<code>{category}</code>。</small></td>
         </tr>
         <tr>
           <td>评论排序</td>
@@ -168,19 +168,19 @@ $values = array(
         </tr>
         <tr>
           <td>每页条数</td>
-          <td><input type="number" name="exyone_waline[page_size]" value="<?php echo exyone_waline_admin_esc($values['page_size']); ?>" min="0" max="200" /><br /><small>0 表示使用 Z-BlogPHP 后台的“每页显示评论数”。</small></td>
+          <td><input type="number" name="exyone_waline[page_size]" value="<?php echo exyone_waline_admin_esc($values['page_size']); ?>" min="0" max="200" /><br /><small>设为 0 时，使用 Z-BlogPHP 后台的“每页显示评论数”。</small></td>
         </tr>
         <tr>
           <td>缓存时间（秒）</td>
           <td><input type="number" name="exyone_waline[cache_ttl]" value="<?php echo exyone_waline_admin_esc($values['cache_ttl']); ?>" min="0" max="86400" /><br /><small>0 表示禁用缓存；发表评论成功后会自动清空缓存。</small></td>
         </tr>
         <tr>
-          <td>代理前台表单到 Waline</td>
-          <td><label><input type="checkbox" name="exyone_waline[proxy_posts]" value="1" <?php echo $values['proxy_posts'] ? 'checked="checked"' : ''; ?> /> 仅 ZBP 模式：保留 ZBP 原生评论框，提交时调用 Waline 发布接口</label><br /><small>官方 Waline 模式使用 Waline 自带评论框，无需此选项。</small></td>
+          <td>前台评论表单代理到 Waline</td>
+          <td><label><input type="checkbox" name="exyone_waline[proxy_posts]" value="1" <?php echo $values['proxy_posts'] ? 'checked="checked"' : ''; ?> /> 仅在 Z-BlogPHP 模式下生效：保留 Z-BlogPHP 原生评论框，提交时调用 Waline 发布接口</label><br /><small>官方 Waline 模式使用 Waline 自带评论框，无需启用此选项。</small></td>
         </tr>
         <tr>
           <td>校验 SSL 证书</td>
-          <td><label><input type="checkbox" name="exyone_waline[verify_ssl]" value="1" <?php echo $values['verify_ssl'] ? 'checked="checked"' : ''; ?> /> 建议保持开启；仅自签名证书环境可关闭</label></td>
+          <td><label><input type="checkbox" name="exyone_waline[verify_ssl]" value="1" <?php echo $values['verify_ssl'] ? 'checked="checked"' : ''; ?> /> 建议保持开启；仅在自签名证书环境中可关闭</label></td>
         </tr>
         <tr>
           <td>调试日志</td>
