@@ -1,15 +1,11 @@
 <?php
-/**
- * Waline 客户端资源：CDN 版本检索与本地下载
- */
+// Waline client assets: CDN version lookup and local download.
 
 if (!defined('ZBP_PATH')) {
     exit('Access denied');
 }
 
-/**
- * 通用 cURL GET，返回 array(body|null, error|null, httpCode, curlErrno)。
- */
+// Raw cURL GET; returns array(body|null, error|null, httpCode, curlErrno).
 function exyone_waline_cdn_http_get($url, $timeout = 15)
 {
     if (!function_exists('curl_init')) {
@@ -55,10 +51,7 @@ function exyone_waline_cdn_http_get($url, $timeout = 15)
     return array($body, null, $httpCode, 0);
 }
 
-/**
- * 从当前所选 CDN 检索 @waline/client 最新版本，失败时回退到 npm registry。
- * 返回 array(version|null, error|null)。
- */
+// Fetch the latest @waline/client version from the chosen CDN, then npm as fallback.
 function exyone_waline_fetch_latest_client_version()
 {
     if (exyone_waline_cdn_provider() === 'unpkg') {
@@ -92,10 +85,7 @@ function exyone_waline_fetch_latest_client_version()
     return array(null, $lastError === '' ? '未获取到最新版本' : $lastError);
 }
 
-/**
- * 用 cURL 把 waline.js / waline.css 下载到插件本地目录。
- * 返回 array(success, message, version)。
- */
+// Download waline.js / waline.css via cURL into a writable local directory.
 function exyone_waline_cdn_download_client($version = null)
 {
     if ($version === null || trim((string) $version) === '') {

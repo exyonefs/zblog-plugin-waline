@@ -46,29 +46,56 @@
         (document.head || document.documentElement).appendChild(style);
     }
 
-    function getSubmitButtons(form) {
-        if (!form) return [];
-        var buttons = Array.prototype.slice.call(form.querySelectorAll('input[type="submit"], button[type="submit"]'));
-        var extra = document.getElementById('btnSend');
-        if (extra && extra !== form && form.contains(extra) && buttons.indexOf(extra) === -1) {
-            buttons.push(extra);
+    // Mirror ZBP's :submit lock so themes hooking comment.post.done can unlock too.
+    function setSubmitLocked(locked) {
+        var form = getForm();
+        if (!form) return;
+
+        if (window.jQuery) {
+            var $submit = window.jQuery(form).find(':submit');
+            if ($submit.length) {
+                if (locked) {
+                    if (typeof $submit.data('exyoneOrigValue') === 'undefined') {
+                        $submit.data('exyoneOrigValue', $submit.val());
+                    }
+                    $submit.val('提交中…').prop('disabled', true).addClass('loading');
+                } else {
+                    $submit.prop('disabled', false).removeClass('loading');
+                    var original = $submit.data('exyoneOrigValue');
+                    if (typeof original !== 'undefined') {
+                        $submit.val(original);
+                        $submit.removeData('exyoneOrigValue');
+                    }
+                }
+                return;
+            }
         }
 
-        return buttons;
-    }
-
-    function setSubmitDisabled(form, disabled) {
-        getSubmitButtons(form).forEach(function (button) {
-            button.disabled = disabled;
+        // Fallback to the :submit equivalent when jQuery is unavailable.
+        var nodes = Array.prototype.slice.call(form.querySelectorAll('input[type="submit"], button'));
+        nodes.forEach(function (node) {
+            if (locked) {
+                if (!node.hasAttribute('data-exyone-orig-value')) {
+                    node.setAttribute('data-exyone-orig-value', 'value' in node ? node.value : '');
+                }
+                if ('value' in node) node.value = '提交中…';
+                node.disabled = true;
+            } else {
+                node.disabled = false;
+                if (node.hasAttribute('data-exyone-orig-value')) {
+                    if ('value' in node) node.value = node.getAttribute('data-exyone-orig-value');
+                    node.removeAttribute('data-exyone-orig-value');
+                }
+            }
         });
     }
 
-    function finishPost(form) {
+    function finishPost() {
         posting = false;
-        setSubmitDisabled(form, false);
-        var current = getForm();
-        if (current && current !== form) {
-            setSubmitDisabled(current, false);
+        setSubmitLocked(false);
+        // Let ZBP and themes run their own cleanup via comment.post.done.
+        if (window.zbp && zbp.plugin && typeof zbp.plugin.emit === 'function') {
+            zbp.plugin.emit('comment.post.done', null);
         }
     }
 
@@ -334,20 +361,29 @@
     }
 
     function postToWaline(form) {
+        // Lock before any validation so the control stays unresponsive until a popup appears.
+        posting = true;
+        setSubmitLocked(true);
+
         var payload = buildPayload(form);
-        if (!payload) return true;
+        if (!payload) {
+            finishPost();
+            return true;
+        }
         if (!payload.postid) {
             window.alert('评论提交失败：缺少文章 ID');
+            finishPost();
             return false;
         }
         if (!payload.content) {
             window.alert('请填写评论内容');
+            finishPost();
             return false;
         }
-        if (typeof window.fetch !== 'function') return true;
-
-        posting = true;
-        setSubmitDisabled(form, true);
+        if (typeof window.fetch !== 'function') {
+            finishPost();
+            return true;
+        }
 
         var request;
         try {
@@ -363,7 +399,7 @@
             });
         } catch (error) {
             window.alert('评论提交失败：' + (error?.message || '网络错误'));
-            finishPost(form);
+            finishPost();
             return false;
         }
 
@@ -391,7 +427,10 @@
             window.alert('评论提交失败：' + (error?.message || '网络错误'));
         }).then(function () {
             // The alert above blocks until dismissed; unlock only after that.
-            finishPost(form);
+            finishPost();
+        }, function () {
+            // Never leave the button locked if an unexpected error occurs.
+            finishPost();
         });
 
         return false;
@@ -480,6 +519,7 @@
             if (!form || form.id !== 'frmSumbit') return;
             if (posting) {
                 event.preventDefault();
+                event.stopPropagation();
                 return;
             }
             if (postToWaline(form) === false) {
@@ -487,6 +527,16 @@
                 event.stopPropagation();
             }
         }, true);
+
+        // Listen to ZBP events only; emitting comment.post.start would POST to ZBP itself.
+        if (zbp.plugin && typeof zbp.plugin.on === 'function') {
+            zbp.plugin.on('comment.post.start', 'exyone_waline', function () {
+                setSubmitLocked(true);
+            });
+            zbp.plugin.on('comment.post.done', 'exyone_waline', function () {
+                setSubmitLocked(false);
+            });
+        }
     }
 
     if (document.readyState === 'loading') {

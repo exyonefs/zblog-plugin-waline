@@ -127,10 +127,7 @@ function exyone_waline_apply_template(&$template, $isAjax)
     $template->SetTags('commentspage', $page);
 }
 
-/**
- * 官方 Waline 前台模式：用 socialcomment 覆盖 ZBP 评论区。
- * 若主题不读取 socialcomment，waline-override.js 会隐藏原生评论块并挂载。
- */
+// Official Waline mode: override ZBP comments via socialcomment, or mount via waline-override.js.
 function exyone_waline_apply_official_mode(&$template)
 {
     global $zbp;

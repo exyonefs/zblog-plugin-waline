@@ -18,7 +18,7 @@ if (!$zbp->CheckPlugin('exyone_waline')) {
     die();
 }
 
-// 后台手动操作：检索/应用最新版本、用 cURL 下载 CDN 到本地。
+// Admin actions: check/apply the latest version and download CDN assets via cURL.
 if (isset($_POST['exyone_action'])) {
     if (function_exists('CheckIsRefererValid')) {
         CheckIsRefererValid();

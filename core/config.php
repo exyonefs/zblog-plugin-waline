@@ -137,9 +137,7 @@ function exyone_waline_cdn_provider()
     return in_array($provider, array('jsdelivr', 'unpkg'), true) ? $provider : 'unpkg';
 }
 
-/**
- * 当前生效的客户端版本：后台留空时使用内置版本。
- */
+// Active client version; empty config falls back to the built-in version.
 function exyone_waline_client_version()
 {
     $version = trim((string) exyone_waline_cfg_get('client_version', ''));
@@ -163,10 +161,7 @@ function exyone_waline_cdn_base($version = null)
     return 'https://cdn.jsdelivr.net/npm/' . $package;
 }
 
-/**
- * 本地资源目录与访问地址。下载由后台用 cURL 完成，前台只负责引用。
- * 插件目录不可写时退回 zb_users/cache，保证受限主机也能本地加载。
- */
+// Local asset paths; fall back to zb_users/cache when the plugin directory is read-only.
 function exyone_waline_local_cdn_fallback_dir()
 {
     global $zbp;
@@ -179,7 +174,7 @@ function exyone_waline_local_cdn_fallback_dir()
 function exyone_waline_local_cdn_dir()
 {
     $pluginDir = dirname(dirname(__FILE__)) . '/assets/waline-client';
-    // 已下载的资源优先，避免插件目录后来可写时找不到缓存目录里的文件。
+    // Prefer downloaded files so a later writable plugin dir cannot hide cached assets.
     if (is_file($pluginDir . '/waline.js')) {
         return $pluginDir;
     }
