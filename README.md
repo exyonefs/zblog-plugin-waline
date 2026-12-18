@@ -13,14 +13,17 @@
 - `Filter_Plugin_ViewComments_Template`：ZBP 原生 AJAX 评论分页同样改为读取 Waline。
 - Waline 的 `children` 回复树会转换成 ZBP 评论模板可识别的子评论结构。
 - 前台原生评论表单通过 `assets/js/waline-bridge.js` 提交到插件的 `ajax.php`，再由插件调用 Waline `POST /api/comment`。
+- 评论发表成功后页面顶部显示可自定义的提示（默认“评论发表成功，感谢参与！”），兼容 AJAX 刷新与整页刷新。
 - 回复评论时评论框会移动到被回复的评论下方，并按 Waline 的 `pid` / `rid` 规则写入楼中楼；取消回复后评论框回到原位。
 - Waline API 不可用时自动回退到 ZBP 原生评论，不影响页面打开。
 
 ## 方案二：官方 Waline 前台
 
 - 通过 `socialcomment` 标签覆盖 ZBP 评论区。
-- 如果主题不读取 `socialcomment`，`assets/js/waline-official.js` 会隐藏原生评论块并挂载 Waline。
+- 如果主题不读取 `socialcomment`，`assets/js/waline-override.js` 会隐藏原生评论块并挂载 Waline。
 - 官方客户端与样式默认从 unpkg 加载，也可在设置页切换为 jsDelivr。
+- 设置页提供“检测最新版本 / 应用最新版本”：手动向所选 CDN（失败时回退 npm registry）检索 `@waline/client` 最新版本并写入配置；也可手动填写版本号。
+- 设置页提供“下载 CDN 到本地”：用 cURL 把 `waline.js`、`waline.css` 下载到 `assets/waline-client/`，并把“CDN 加载方式”切为“本地加载”即可从插件目录加载（带版本查询参数）；文件缺失时自动回退到在线 CDN。
 - 使用 Waline 自带评论框、分页、表情、登录和回复交互，不继承 ZBP 评论样式。
 - 排序、每页条数、缓存等 ZBP 适配参数在该模式下不生效。
 
@@ -31,6 +34,8 @@
 3. 在后台插件管理界面进入本插件的设置页填写配置：
    - **评论显示方案**：选择“ZBP 原生模板适配”或“官方 Waline 前台”。
    - **官方客户端 CDN**：官方模式使用，默认 unpkg，可选 jsDelivr。
+   - **客户端版本**：可手动填写，或点“检测最新版本 / 应用最新版本”自动更新；留空使用插件内置版本。
+   - **CDN 加载方式**：默认在线加载；点“下载 CDN 到本地”后可选本地加载。
    - **Waline serverURL**：例如 `https://waline.example.com`，也可填 `https://waline.example.com/api/`。
    - **文章 path 模板**：默认 `{path}`，对应 Waline 官方客户端默认的 `window.location.pathname`。如果历史评论使用其他路径，可改为 `{id}`、`/post/{id}`、`{alias}` 等。
    - ZBP 模式下按需要设置排序、每页条数、缓存时间。
@@ -53,12 +58,15 @@
 - ZBP 模式直接输出 Waline 返回的 `comment` 字段；官方模式由 Waline 客户端自行渲染。
 - 缓存文件位于 `zb_users/cache/exyone_waline/`，仅用于 ZBP 模式。
 - 插件会自动用 Z-BlogPHP 站点地址作为 Waline API 请求的 `Referer/Origin`。如果 Waline 服务端配置了 `SITE_URL` 且站点存在多个域名，请在设置页填写“站点 SITE_URL”，否则 API 会返回 `403 Forbidden`。
-- 本插件需要 PHP cURL 扩展（ZBP 模式读取评论时使用）。
-- 官方模式需要浏览器能访问所选 CDN；客户端版本固定为 `@waline/client@3.16.3`。某个 CDN 访问不畅时，请在设置页切换另一个。
+- 本插件需要 PHP cURL 扩展（ZBP 模式读取评论、官方模式版本检索与本地下载时使用）。
+- 官方模式在线加载需要浏览器能访问所选 CDN；内置版本为 `@waline/client@3.16.3`，可在设置页检测最新版本并更新。某个 CDN 访问不畅时，可切换另一个或使用本地加载。
+- 本地加载需要插件目录 `assets/waline-client/` 可写（下载时）；下载完成后前台不再依赖外部 CDN。
 
 ## 版本
 
 完整变更记录见 [CHANGELOG.md](CHANGELOG.md)。
+
+1.0.8 — ZBP 原生模式新增评论成功提示（文字可配置）；官方模式支持手动检索并更新 `@waline/client` 版本，支持用 cURL 下载 CDN 资源到本地并切换为本地加载。
 
 1.0.7 — 修复评论已写入却提示 cURL 超时的问题（POST 超时放宽到 25 秒，超时后回查确认）；回复改为同时提交 `pid`/`rid` 并在服务端解析父评论，避免回复被写成一级评论。
 

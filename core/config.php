@@ -12,24 +12,27 @@ if (!defined('EXYONE_WALINE_CLIENT_VERSION')) {
 }
 
 if (!defined('EXYONE_WALINE_VERSION')) {
-    define('EXYONE_WALINE_VERSION', '1.0.7');
+    define('EXYONE_WALINE_VERSION', '1.0.8');
 }
 
 function exyone_waline_cfg_defaults()
 {
     return array(
-        'enabled'      => 1,
-        'render_mode'  => 'zbp',
-        'cdn_provider' => 'unpkg',
-        'server_url'   => '',
-        'site_url'     => '',
-        'path_template'=> '{path}',
-        'sort_by'      => 'insertedAt_desc',
-        'page_size'    => 0,
-        'cache_ttl'    => 300,
-        'proxy_posts'  => 1,
-        'verify_ssl'   => 1,
-        'debug'        => 0,
+        'enabled'        => 1,
+        'render_mode'    => 'zbp',
+        'cdn_provider'   => 'unpkg',
+        'client_version' => '',
+        'cdn_load_mode'  => 'remote',
+        'server_url'     => '',
+        'site_url'       => '',
+        'path_template'  => '{path}',
+        'sort_by'        => 'insertedAt_desc',
+        'page_size'      => 0,
+        'cache_ttl'      => 300,
+        'proxy_posts'    => 1,
+        'success_message'=> '评论发表成功，感谢参与！',
+        'verify_ssl'     => 1,
+        'debug'          => 0,
     );
 }
 
@@ -134,9 +137,25 @@ function exyone_waline_cdn_provider()
     return in_array($provider, array('jsdelivr', 'unpkg'), true) ? $provider : 'unpkg';
 }
 
-function exyone_waline_cdn_base()
+/**
+ * 当前生效的客户端版本：后台留空时使用内置版本。
+ */
+function exyone_waline_client_version()
 {
-    $package = '@waline/client@' . EXYONE_WALINE_CLIENT_VERSION . '/dist/';
+    $version = trim((string) exyone_waline_cfg_get('client_version', ''));
+    if ($version === '' || !preg_match('/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/', $version)) {
+        return EXYONE_WALINE_CLIENT_VERSION;
+    }
+
+    return $version;
+}
+
+function exyone_waline_cdn_base($version = null)
+{
+    if ($version === null) {
+        $version = exyone_waline_client_version();
+    }
+    $package = '@waline/client@' . $version . '/dist/';
     if (exyone_waline_cdn_provider() === 'unpkg') {
         return 'https://unpkg.com/' . $package;
     }
@@ -144,13 +163,68 @@ function exyone_waline_cdn_base()
     return 'https://cdn.jsdelivr.net/npm/' . $package;
 }
 
+/**
+ * 本地资源目录与访问地址。下载由后台用 cURL 完成，前台只负责引用。
+ */
+function exyone_waline_local_cdn_dir()
+{
+    return dirname(__FILE__) . '/../assets/waline-client';
+}
+
+function exyone_waline_local_cdn_url($file = '')
+{
+    return exyone_waline_plugin_url('assets/waline-client/' . ltrim((string) $file, '/'));
+}
+
+function exyone_waline_local_cdn_files()
+{
+    $dir = exyone_waline_local_cdn_dir();
+
+    return array(
+        'script' => is_file($dir . '/waline.js'),
+        'style'  => is_file($dir . '/waline.css'),
+    );
+}
+
+function exyone_waline_local_cdn_version()
+{
+    $dir = exyone_waline_local_cdn_dir();
+    $file = $dir . '/version.txt';
+    if (is_readable($file)) {
+        $version = trim((string) file_get_contents($file));
+        if ($version !== '') {
+            return $version;
+        }
+    }
+
+    return exyone_waline_client_version();
+}
+
+function exyone_waline_use_local_cdn()
+{
+    if (exyone_waline_cfg_get('cdn_load_mode', 'remote') !== 'local') {
+        return false;
+    }
+    $files = exyone_waline_local_cdn_files();
+
+    return $files['script'] && $files['style'];
+}
+
 function exyone_waline_cdn_script_url()
 {
+    if (exyone_waline_use_local_cdn()) {
+        return exyone_waline_local_cdn_url('waline.js') . '?v=' . rawurlencode(exyone_waline_local_cdn_version());
+    }
+
     return exyone_waline_cdn_base() . 'waline.js';
 }
 
 function exyone_waline_cdn_style_url()
 {
+    if (exyone_waline_use_local_cdn()) {
+        return exyone_waline_local_cdn_url('waline.css') . '?v=' . rawurlencode(exyone_waline_local_cdn_version());
+    }
+
     return exyone_waline_cdn_base() . 'waline.css';
 }
 

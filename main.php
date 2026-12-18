@@ -18,6 +18,51 @@ if (!$zbp->CheckPlugin('exyone_waline')) {
     die();
 }
 
+// 后台手动操作：检索/应用最新版本、用 cURL 下载 CDN 到本地。
+if (isset($_POST['exyone_action'])) {
+    if (function_exists('CheckIsRefererValid')) {
+        CheckIsRefererValid();
+    }
+    header('Content-Type: application/json; charset=utf-8');
+    $adminAction = (string) $_POST['exyone_action'];
+
+    if ($adminAction === 'check_version' || $adminAction === 'apply_version') {
+        list($latest, $versionError) = exyone_waline_fetch_latest_client_version();
+        if ($versionError !== null || $latest === null) {
+            echo json_encode(array('errno' => 1, 'errmsg' => $versionError === null ? '未获取到最新版本' : $versionError), JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        if ($adminAction === 'apply_version') {
+            exyone_waline_cfg_set('client_version', $latest);
+            exyone_waline_cfg_save();
+            echo json_encode(array('errno' => 0, 'data' => array('version' => $latest)), JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        echo json_encode(array(
+            'errno' => 0,
+            'data'  => array(
+                'version' => $latest,
+                'current' => exyone_waline_client_version(),
+                'changed' => $latest !== exyone_waline_client_version() ? 1 : 0,
+            ),
+        ), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($adminAction === 'download_local') {
+        list($ok, $message, $downloadedVersion) = exyone_waline_cdn_download_client();
+        echo json_encode(array(
+            'errno' => $ok ? 0 : 1,
+            'errmsg' => $message,
+            'data'  => array('version' => $downloadedVersion),
+        ), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    echo json_encode(array('errno' => 1, 'errmsg' => '未知操作'), JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 function exyone_waline_admin_esc($value)
 {
     return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
@@ -46,6 +91,21 @@ if (isset($_POST['save'])) {
         $cdnProvider = 'unpkg';
     }
     exyone_waline_cfg_set('cdn_provider', $cdnProvider);
+
+    $clientVersion = isset($posted['client_version']) ? trim((string) $posted['client_version']) : '';
+    if ($clientVersion !== '' && !preg_match('/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/', $clientVersion)) {
+        $clientVersion = '';
+    }
+    exyone_waline_cfg_set('client_version', $clientVersion);
+
+    $loadMode = isset($posted['cdn_load_mode']) ? (string) $posted['cdn_load_mode'] : 'remote';
+    if (!in_array($loadMode, array('remote', 'local'), true)) {
+        $loadMode = 'remote';
+    }
+    exyone_waline_cfg_set('cdn_load_mode', $loadMode);
+
+    $successMessage = isset($posted['success_message']) ? trim((string) $posted['success_message']) : '';
+    exyone_waline_cfg_set('success_message', $successMessage === '' ? '评论发表成功，感谢参与！' : $successMessage);
 
     exyone_waline_cfg_set('proxy_posts', isset($posted['proxy_posts']) ? 1 : 0);
     exyone_waline_cfg_set('verify_ssl', isset($posted['verify_ssl']) ? 1 : 0);
@@ -91,19 +151,23 @@ require $blogpath . 'zb_system/admin/admin_header.php';
 require $blogpath . 'zb_system/admin/admin_top.php';
 
 $values = array(
-    'enabled'       => exyone_waline_cfg_bool(exyone_waline_cfg_get('enabled', 1)),
-    'render_mode'   => (string) exyone_waline_cfg_get('render_mode', 'zbp'),
-    'cdn_provider'  => (string) exyone_waline_cfg_get('cdn_provider', 'unpkg'),
-    'server_url'    => (string) exyone_waline_cfg_get('server_url', ''),
-    'site_url'      => (string) exyone_waline_cfg_get('site_url', ''),
-    'path_template' => (string) exyone_waline_cfg_get('path_template', '{path}'),
-    'sort_by'       => (string) exyone_waline_cfg_get('sort_by', 'insertedAt_desc'),
-    'page_size'     => (int) exyone_waline_cfg_get('page_size', 0),
-    'cache_ttl'     => (int) exyone_waline_cfg_get('cache_ttl', 300),
-    'proxy_posts'   => exyone_waline_cfg_bool(exyone_waline_cfg_get('proxy_posts', 1)),
-    'verify_ssl'    => exyone_waline_cfg_bool(exyone_waline_cfg_get('verify_ssl', 1)),
-    'debug'         => exyone_waline_cfg_bool(exyone_waline_cfg_get('debug', 0)),
+    'enabled'         => exyone_waline_cfg_bool(exyone_waline_cfg_get('enabled', 1)),
+    'render_mode'     => (string) exyone_waline_cfg_get('render_mode', 'zbp'),
+    'cdn_provider'    => (string) exyone_waline_cfg_get('cdn_provider', 'unpkg'),
+    'client_version'  => (string) exyone_waline_cfg_get('client_version', ''),
+    'cdn_load_mode'   => (string) exyone_waline_cfg_get('cdn_load_mode', 'remote'),
+    'server_url'      => (string) exyone_waline_cfg_get('server_url', ''),
+    'site_url'        => (string) exyone_waline_cfg_get('site_url', ''),
+    'path_template'   => (string) exyone_waline_cfg_get('path_template', '{path}'),
+    'sort_by'         => (string) exyone_waline_cfg_get('sort_by', 'insertedAt_desc'),
+    'page_size'       => (int) exyone_waline_cfg_get('page_size', 0),
+    'cache_ttl'       => (int) exyone_waline_cfg_get('cache_ttl', 300),
+    'proxy_posts'     => exyone_waline_cfg_bool(exyone_waline_cfg_get('proxy_posts', 1)),
+    'success_message' => (string) exyone_waline_cfg_get('success_message', '评论发表成功，感谢参与！'),
+    'verify_ssl'      => exyone_waline_cfg_bool(exyone_waline_cfg_get('verify_ssl', 1)),
+    'debug'           => exyone_waline_cfg_bool(exyone_waline_cfg_get('debug', 0)),
 );
+$localFiles = exyone_waline_local_cdn_files();
 ?>
 <div id="divMain">
   <div class="divHeader">Waline 评论桥接设置</div>
@@ -141,7 +205,27 @@ $values = array(
               <option value="unpkg" <?php echo $values['cdn_provider'] === 'unpkg' ? 'selected="selected"' : ''; ?>>unpkg（默认）</option>
               <option value="jsdelivr" <?php echo $values['cdn_provider'] === 'jsdelivr' ? 'selected="selected"' : ''; ?>>jsDelivr（备用）</option>
             </select>
-            <br /><small>仅官方 Waline 模式使用，将从所选 CDN 加载 <code>@waline/client@<?php echo exyone_waline_admin_esc(EXYONE_WALINE_CLIENT_VERSION); ?></code>。若某个 CDN 访问不畅，可切换至另一个。</small>
+            <br /><small>仅官方 Waline 模式使用；版本检索与本地下载都从所选 CDN 获取。若某个 CDN 访问不畅，可切换至另一个。</small>
+          </td>
+        </tr>
+        <tr>
+          <td>客户端版本</td>
+          <td>
+            <input type="text" name="exyone_waline[client_version]" value="<?php echo exyone_waline_admin_esc($values['client_version']); ?>" size="16" placeholder="留空用内置版本" />
+            <button type="button" class="button" id="exyone-check-version">检测最新版本</button>
+            <button type="button" class="button" id="exyone-apply-version">应用最新版本</button>
+            <br /><small>当前生效：<code>@waline/client@<?php echo exyone_waline_admin_esc(exyone_waline_client_version()); ?></code>。可手动填写版本号后保存；“应用最新版本”会检索并写入最新版本号。</small>
+          </td>
+        </tr>
+        <tr>
+          <td>CDN 加载方式</td>
+          <td>
+            <select name="exyone_waline[cdn_load_mode]">
+              <option value="remote" <?php echo $values['cdn_load_mode'] === 'remote' ? 'selected="selected"' : ''; ?>>CDN 在线加载</option>
+              <option value="local" <?php echo $values['cdn_load_mode'] === 'local' ? 'selected="selected"' : ''; ?>>本地加载（cURL 下载到插件目录）</option>
+            </select>
+            <button type="button" class="button" id="exyone-download-local">下载 CDN 到本地</button>
+            <br /><small>本地资源：<?php echo ($localFiles['script'] && $localFiles['style']) ? '已就绪（版本 ' . exyone_waline_admin_esc(exyone_waline_local_cdn_version()) . '）' : '尚未下载完整'; ?>。下载使用已保存的 CDN 与客户端版本（修改后请先保存设置）；选“本地加载”但文件不完整时会自动回退到在线 CDN。</small>
           </td>
         </tr>
         <tr>
@@ -179,6 +263,10 @@ $values = array(
           <td><label><input type="checkbox" name="exyone_waline[proxy_posts]" value="1" <?php echo $values['proxy_posts'] ? 'checked="checked"' : ''; ?> /> 仅在 Z-BlogPHP 模式下生效：保留 Z-BlogPHP 原生评论框，提交时调用 Waline 发布接口</label><br /><small>官方 Waline 模式使用 Waline 自带评论框，无需启用此选项。</small></td>
         </tr>
         <tr>
+          <td>评论成功提示文字</td>
+          <td><input type="text" name="exyone_waline[success_message]" value="<?php echo exyone_waline_admin_esc($values['success_message']); ?>" size="50" /><br /><small>仅 Z-BlogPHP 原生模式使用，评论发表成功后在页面顶部短暂显示。</small></td>
+        </tr>
+        <tr>
           <td>校验 SSL 证书</td>
           <td><label><input type="checkbox" name="exyone_waline[verify_ssl]" value="1" <?php echo $values['verify_ssl'] ? 'checked="checked"' : ''; ?> /> 建议保持开启；仅在自签名证书环境中可关闭</label></td>
         </tr>
@@ -191,6 +279,69 @@ $values = array(
         </tr>
       </table>
     </form>
+    <p id="exyone-cdn-status" style="min-height:1.5em;"></p>
+    <script type="text/javascript">
+    (function () {
+        var status = document.getElementById('exyone-cdn-status');
+        var checkButton = document.getElementById('exyone-check-version');
+        var form = checkButton ? checkButton.form : null;
+        var tokenNode = form ? form.querySelector('input[name="csrfToken"]') : null;
+        var token = tokenNode ? tokenNode.value : '';
+        var versionInput = form ? form.querySelector('input[name="exyone_waline[client_version]"]') : null;
+
+        function say(message, ok) {
+            if (!status) return;
+            status.textContent = message;
+            status.style.color = ok ? '#008000' : '#c00';
+        }
+
+        function post(action, done) {
+            if (typeof window.fetch !== 'function') {
+                say('当前浏览器不支持 fetch，请使用现代浏览器', false);
+                return;
+            }
+            var body = new FormData();
+            body.append('exyone_action', action);
+            body.append('csrfToken', token);
+            fetch(window.location.href, {
+                method: 'POST',
+                credentials: 'same-origin',
+                body: body,
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            }).then(function (response) {
+                return response.json();
+            }).then(function (result) {
+                if (!result || result.errno) {
+                    say(result && result.errmsg ? result.errmsg : '操作失败', false);
+                    return;
+                }
+                done(result.data || {});
+            }).catch(function (error) {
+                say('请求失败：' + (error && error.message ? error.message : '网络错误'), false);
+            });
+        }
+
+        function bind(id, action, done) {
+            var button = document.getElementById(id);
+            if (!button) return;
+            button.addEventListener('click', function () {
+                say('正在处理，请稍候…', true);
+                post(action, done);
+            });
+        }
+
+        bind('exyone-check-version', 'check_version', function (data) {
+            say('最新版本 ' + data.version + '，当前 ' + data.current + (data.changed ? '，可点击“应用最新版本”更新。' : '，已是最新。'), true);
+        });
+        bind('exyone-apply-version', 'apply_version', function (data) {
+            if (versionInput) versionInput.value = data.version;
+            say('已更新为 ' + data.version + '（配置已保存）。', true);
+        });
+        bind('exyone-download-local', 'download_local', function (data) {
+            say('下载完成（版本 ' + data.version + '）。如需本地加载，请选择“本地加载”并保存设置。', true);
+        });
+    })();
+    </script>
     <p class="postbottom">插件版本：<?php echo exyone_waline_admin_esc(EXYONE_WALINE_VERSION); ?>　|　API：GET /api/comment、POST /api/comment</p>
   </div>
 </div>

@@ -129,7 +129,7 @@ function exyone_waline_apply_template(&$template, $isAjax)
 
 /**
  * 官方 Waline 前台模式：用 socialcomment 覆盖 ZBP 评论区。
- * 若主题不读取 socialcomment，waline-official.js 会隐藏原生评论块并挂载。
+ * 若主题不读取 socialcomment，waline-override.js 会隐藏原生评论块并挂载。
  */
 function exyone_waline_apply_official_mode(&$template)
 {
@@ -191,11 +191,11 @@ function exyone_waline_inject_frontend_assets()
                 . htmlspecialchars($css, ENT_QUOTES, 'UTF-8') . '" type="text/css" />' . "\r\n";
         }
         if (strpos((string) $zbp->footer, 'id="exyone-waline-official-js"') === false) {
-            $version = (string) @filemtime(dirname(__FILE__) . '/../assets/js/waline-official.js');
+            $version = (string) @filemtime(dirname(__FILE__) . '/../assets/js/waline-override.js');
             if ($version === '') {
                 $version = '1.0.0';
             }
-            $js = exyone_waline_plugin_url('assets/js/waline-official.js') . '?v=' . $version;
+            $js = exyone_waline_plugin_url('assets/js/waline-override.js') . '?v=' . $version;
             $zbp->footer .= '<script type="module" id="exyone-waline-official-js" src="'
                 . htmlspecialchars($js, ENT_QUOTES, 'UTF-8') . '"></script>' . "\r\n";
         }
@@ -207,9 +207,10 @@ function exyone_waline_inject_frontend_assets()
     }
 
     $config = array(
-        'endpoint' => exyone_waline_plugin_url('ajax.php'),
+        'endpoint'      => exyone_waline_plugin_url('ajax.php'),
+        'successMessage'=> (string) exyone_waline_cfg_get('success_message', '评论发表成功，感谢参与！'),
     );
-    $json = json_encode($config, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $json = json_encode($config, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
     if ($json === false) {
         return;
     }

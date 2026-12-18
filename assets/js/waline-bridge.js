@@ -6,6 +6,8 @@
 
     var bound = false;
     var posting = false;
+    var SUCCESS_FLAG = 'exyone_waline_comment_success';
+    var successToastTimer = null;
 
     // Reply target controlled by this plugin; mirrored to ZBP's #inpRevID.
     var replyId = '0';
@@ -42,8 +44,45 @@
             '.exyone-waline-reply-form{margin:16px 0;}'
             + '.exyone-waline-highlight{animation:exyone-waline-flash 1.2s ease-out;}'
             + '@keyframes exyone-waline-flash{0%{background:rgba(255,204,64,.32);}100%{background:transparent;}}'
+            + '.exyone-waline-success-toast{position:fixed;left:50%;top:24px;transform:translateX(-50%);'
+            + 'z-index:99999;padding:10px 20px;background:#4caf50;color:#fff;border-radius:4px;'
+            + 'box-shadow:0 2px 10px rgba(0,0,0,.25);font-size:14px;line-height:1.5;}'
         ));
         (document.head || document.documentElement).appendChild(style);
+    }
+
+    function showSuccessToast() {
+        ensureStyle();
+        var toast = document.getElementById('exyone-waline-success-toast');
+        if (!toast) {
+            toast = document.createElement('div');
+            toast.id = 'exyone-waline-success-toast';
+            (document.body || document.documentElement).appendChild(toast);
+        }
+        toast.textContent = config.successMessage || '评论发表成功，感谢参与！';
+        toast.style.display = 'block';
+        if (successToastTimer) window.clearTimeout(successToastTimer);
+        successToastTimer = window.setTimeout(function () {
+            toast.style.display = 'none';
+        }, 3200);
+    }
+
+    function flagSuccess() {
+        try { window.sessionStorage?.setItem(SUCCESS_FLAG, '1'); } catch (error) { /* ignore */ }
+    }
+
+    function clearSuccessFlag() {
+        try { window.sessionStorage?.removeItem(SUCCESS_FLAG); } catch (error) { /* ignore */ }
+    }
+
+    function consumeSuccessFlag() {
+        try {
+            if (window.sessionStorage?.getItem(SUCCESS_FLAG) !== '1') return;
+        } catch (error) {
+            return;
+        }
+        clearSuccessFlag();
+        showSuccessToast();
     }
 
     function setCancelVisible(visible) {
@@ -295,9 +334,10 @@
         cancelReply();
         if (document.getElementById('AjaxCommentBegin') && typeof window.zbp?.comment?.get === 'function') {
             window.zbp.comment.get(postId, 1);
-            return;
+            return false;
         }
         window.location.reload();
+        return true;
     }
 
     function resetForm(form) {
@@ -351,7 +391,13 @@
         }).then(function (result) {
             rememberRevealTarget(result?.data);
             resetForm(form);
-            refreshComments(payload.postid);
+            // Keep the toast across a full reload; drop the flag when comments refresh in place.
+            flagSuccess();
+            var reloaded = refreshComments(payload.postid);
+            if (!reloaded) {
+                clearSuccessFlag();
+                showSuccessToast();
+            }
         }).catch(function (error) {
             if (error?.errno === 504) {
                 // Server write timed out but likely persisted; refresh instead of re-submitting.
@@ -460,8 +506,10 @@
     }
 
     if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', consumeSuccessFlag);
         document.addEventListener('DOMContentLoaded', bind);
     } else {
+        consumeSuccessFlag();
         bind();
     }
 })();

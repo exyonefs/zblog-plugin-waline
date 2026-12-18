@@ -11,6 +11,7 @@ if (!defined('ZBP_PATH')) {
 }
 
 require_once dirname(__FILE__) . '/core/config.php';
+require_once dirname(__FILE__) . '/core/client-assets.php';
 require_once dirname(__FILE__) . '/core/cache.php';
 require_once dirname(__FILE__) . '/core/api.php';
 require_once dirname(__FILE__) . '/core/comments.php';

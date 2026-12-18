@@ -3,8 +3,8 @@
 <id>exyone_waline</id>
 <name>Waline 评论桥接（Waline Bridge）</name>
 <url>https://blog.exyon.ee/</url>
-<note>两种评论方案并存 | ZBP 原生模板适配，或直接注入官方 Waline 前台覆盖评论区</note>
-<description>提供两种 Waline 评论接入方案：1) ZBP 原生模板适配：通过 Filter_Plugin_ViewPost_Template 与 Filter_Plugin_ViewComments_Template 读取 Waline 评论并转换为 Z-BlogPHP 评论模板变量，保留主题评论样式，原生评论表单代理到 Waline POST /api/comment；2) 官方 Waline 前台：通过 socialcomment 或前端脚本覆盖 ZBP 评论区，从 jsDelivr 或 unpkg 加载官方 Waline 客户端与样式，界面和交互完全由 Waline 提供，稳定性最高但不继承 ZBP 评论样式。支持文章 path 模板映射、缓存、Referer 校验、两种方案与 CDN 后台切换。作者：exyone（https://blog.exyon.ee/）。</description>
+<note>两种评论方案并存 | 原生模式成功提示 | 官方模式可检索最新版本并用 cURL 下载 CDN 到本地</note>
+<description>提供两种 Waline 评论接入方案：1) ZBP 原生模板适配：通过 Filter_Plugin_ViewPost_Template 与 Filter_Plugin_ViewComments_Template 读取 Waline 评论并转换为 Z-BlogPHP 评论模板变量，保留主题评论样式，原生评论表单代理到 Waline POST /api/comment，评论成功后显示可自定义提示；2) 官方 Waline 前台：通过 socialcomment 或前端脚本覆盖 ZBP 评论区，从 unpkg 或 jsDelivr 加载官方 Waline 客户端与样式，可在后台手动检索最新客户端版本并更新，也可用 cURL 将 CDN 资源下载到插件目录后改为本地加载。界面和交互完全由 Waline 提供，稳定性最高但不继承 ZBP 评论样式。支持文章 path 模板映射、缓存、Referer 校验、两种方案与 CDN 后台切换。作者：exyone（https://blog.exyon.ee/）。</description>
 <path>main.php</path>
 <include>include.php</include>
 <level>1</level>
@@ -19,9 +19,9 @@
   <url></url>
 </source>
 <adapted>173540</adapted>
-<version>1.0.7</version>
+<version>1.0.8</version>
 <pubdate>2026-12-12</pubdate>
-<modified>2026-12-12</modified>
+<modified>2026-12-18</modified>
 <price>0</price>
 <phpver>7.4</phpver>
 <advanced>
