@@ -13,7 +13,7 @@
 - `Filter_Plugin_ViewComments_Template`：ZBP 原生 AJAX 评论分页同样改为读取 Waline。
 - Waline 的 `children` 回复树会转换成 ZBP 评论模板可识别的子评论结构。
 - 前台原生评论表单通过 `assets/js/waline-bridge.js` 提交到插件的 `ajax.php`，再由插件调用 Waline `POST /api/comment`。
-- 评论发表成功后页面顶部显示可自定义的提示（默认“评论发表成功，感谢参与！”），兼容 AJAX 刷新与整页刷新。
+- 评论发表成功后弹出与报错一致的浏览器提示框（文字可自定义，默认“评论发表成功，感谢参与！”）。提交期间评论按钮保持禁用，弹窗关闭后才恢复，避免重复提交。
 - 回复评论时评论框会移动到被回复的评论下方，并按 Waline 的 `pid` / `rid` 规则写入楼中楼；取消回复后评论框回到原位。
 - Waline API 不可用时自动回退到 ZBP 原生评论，不影响页面打开。
 
@@ -60,7 +60,7 @@
 - 插件会自动用 Z-BlogPHP 站点地址作为 Waline API 请求的 `Referer/Origin`。如果 Waline 服务端配置了 `SITE_URL` 且站点存在多个域名，请在设置页填写“站点 SITE_URL”，否则 API 会返回 `403 Forbidden`。
 - 本插件需要 PHP cURL 扩展（ZBP 模式读取评论、官方模式版本检索与本地下载时使用）。
 - 官方模式在线加载需要浏览器能访问所选 CDN；内置版本为 `@waline/client@3.16.3`，可在设置页检测最新版本并更新。某个 CDN 访问不畅时，可切换另一个或使用本地加载。
-- 本地加载需要插件目录 `assets/waline-client/` 可写（下载时）；下载完成后前台不再依赖外部 CDN。
+- 本地加载优先写入插件目录 `assets/waline-client/`；该目录不可写时自动改用 `zb_users/cache/exyone_waline/assets/`。下载完成后前台不再依赖外部 CDN。
 
 ## 版本
 

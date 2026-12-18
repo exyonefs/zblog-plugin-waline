@@ -165,15 +165,50 @@ function exyone_waline_cdn_base($version = null)
 
 /**
  * 本地资源目录与访问地址。下载由后台用 cURL 完成，前台只负责引用。
+ * 插件目录不可写时退回 zb_users/cache，保证受限主机也能本地加载。
  */
+function exyone_waline_local_cdn_fallback_dir()
+{
+    global $zbp;
+
+    $usersDir = isset($zbp) && isset($zbp->usersdir) ? rtrim((string) $zbp->usersdir, '/') : '';
+
+    return $usersDir === '' ? '' : $usersDir . '/cache/exyone_waline/assets';
+}
+
 function exyone_waline_local_cdn_dir()
 {
-    return dirname(__FILE__) . '/../assets/waline-client';
+    $pluginDir = dirname(dirname(__FILE__)) . '/assets/waline-client';
+    // 已下载的资源优先，避免插件目录后来可写时找不到缓存目录里的文件。
+    if (is_file($pluginDir . '/waline.js')) {
+        return $pluginDir;
+    }
+    $fallback = exyone_waline_local_cdn_fallback_dir();
+    if ($fallback !== '' && is_file($fallback . '/waline.js')) {
+        return $fallback;
+    }
+    if (is_writable(dirname($pluginDir))) {
+        return $pluginDir;
+    }
+
+    return $fallback === '' ? $pluginDir : $fallback;
 }
 
 function exyone_waline_local_cdn_url($file = '')
 {
-    return exyone_waline_plugin_url('assets/waline-client/' . ltrim((string) $file, '/'));
+    global $zbp;
+
+    $file = ltrim((string) $file, '/');
+    $dir = exyone_waline_local_cdn_dir();
+    $usersDir = isset($zbp) && isset($zbp->usersdir) ? rtrim((string) $zbp->usersdir, '/') : '';
+    if ($usersDir !== '' && strpos($dir, $usersDir . '/') === 0) {
+        $relative = ltrim(substr($dir, strlen($usersDir)), '/');
+        $host = isset($zbp->host) ? rtrim((string) $zbp->host, '/') : '';
+
+        return $host . '/zb_users/' . ($relative === '' ? '' : $relative . '/') . $file;
+    }
+
+    return exyone_waline_plugin_url('assets/waline-client/' . $file);
 }
 
 function exyone_waline_local_cdn_files()

@@ -6,8 +6,6 @@
 
     var bound = false;
     var posting = false;
-    var SUCCESS_FLAG = 'exyone_waline_comment_success';
-    var successToastTimer = null;
 
     // Reply target controlled by this plugin; mirrored to ZBP's #inpRevID.
     var replyId = '0';
@@ -44,45 +42,34 @@
             '.exyone-waline-reply-form{margin:16px 0;}'
             + '.exyone-waline-highlight{animation:exyone-waline-flash 1.2s ease-out;}'
             + '@keyframes exyone-waline-flash{0%{background:rgba(255,204,64,.32);}100%{background:transparent;}}'
-            + '.exyone-waline-success-toast{position:fixed;left:50%;top:24px;transform:translateX(-50%);'
-            + 'z-index:99999;padding:10px 20px;background:#4caf50;color:#fff;border-radius:4px;'
-            + 'box-shadow:0 2px 10px rgba(0,0,0,.25);font-size:14px;line-height:1.5;}'
         ));
         (document.head || document.documentElement).appendChild(style);
     }
 
-    function showSuccessToast() {
-        ensureStyle();
-        var toast = document.getElementById('exyone-waline-success-toast');
-        if (!toast) {
-            toast = document.createElement('div');
-            toast.id = 'exyone-waline-success-toast';
-            (document.body || document.documentElement).appendChild(toast);
+    function getSubmitButtons(form) {
+        if (!form) return [];
+        var buttons = Array.prototype.slice.call(form.querySelectorAll('input[type="submit"], button[type="submit"]'));
+        var extra = document.getElementById('btnSend');
+        if (extra && extra !== form && form.contains(extra) && buttons.indexOf(extra) === -1) {
+            buttons.push(extra);
         }
-        toast.textContent = config.successMessage || '评论发表成功，感谢参与！';
-        toast.style.display = 'block';
-        if (successToastTimer) window.clearTimeout(successToastTimer);
-        successToastTimer = window.setTimeout(function () {
-            toast.style.display = 'none';
-        }, 3200);
+
+        return buttons;
     }
 
-    function flagSuccess() {
-        try { window.sessionStorage?.setItem(SUCCESS_FLAG, '1'); } catch (error) { /* ignore */ }
+    function setSubmitDisabled(form, disabled) {
+        getSubmitButtons(form).forEach(function (button) {
+            button.disabled = disabled;
+        });
     }
 
-    function clearSuccessFlag() {
-        try { window.sessionStorage?.removeItem(SUCCESS_FLAG); } catch (error) { /* ignore */ }
-    }
-
-    function consumeSuccessFlag() {
-        try {
-            if (window.sessionStorage?.getItem(SUCCESS_FLAG) !== '1') return;
-        } catch (error) {
-            return;
+    function finishPost(form) {
+        posting = false;
+        setSubmitDisabled(form, false);
+        var current = getForm();
+        if (current && current !== form) {
+            setSubmitDisabled(current, false);
         }
-        clearSuccessFlag();
-        showSuccessToast();
     }
 
     function setCancelVisible(visible) {
@@ -360,6 +347,7 @@
         if (typeof window.fetch !== 'function') return true;
 
         posting = true;
+        setSubmitDisabled(form, true);
 
         var request;
         try {
@@ -374,8 +362,8 @@
                 body: JSON.stringify(payload)
             });
         } catch (error) {
-            posting = false;
             window.alert('评论提交失败：' + (error?.message || '网络错误'));
+            finishPost(form);
             return false;
         }
 
@@ -391,13 +379,8 @@
         }).then(function (result) {
             rememberRevealTarget(result?.data);
             resetForm(form);
-            // Keep the toast across a full reload; drop the flag when comments refresh in place.
-            flagSuccess();
-            var reloaded = refreshComments(payload.postid);
-            if (!reloaded) {
-                clearSuccessFlag();
-                showSuccessToast();
-            }
+            window.alert(config.successMessage || '评论发表成功，感谢参与！');
+            refreshComments(payload.postid);
         }).catch(function (error) {
             if (error?.errno === 504) {
                 // Server write timed out but likely persisted; refresh instead of re-submitting.
@@ -407,7 +390,8 @@
             }
             window.alert('评论提交失败：' + (error?.message || '网络错误'));
         }).then(function () {
-            posting = false;
+            // The alert above blocks until dismissed; unlock only after that.
+            finishPost(form);
         });
 
         return false;
@@ -506,10 +490,8 @@
     }
 
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', consumeSuccessFlag);
         document.addEventListener('DOMContentLoaded', bind);
     } else {
-        consumeSuccessFlag();
         bind();
     }
 })();

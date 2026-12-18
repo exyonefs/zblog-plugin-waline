@@ -107,15 +107,37 @@ function exyone_waline_cdn_download_client($version = null)
     }
 
     $base = exyone_waline_cdn_base($version);
-    $dir = exyone_waline_local_cdn_dir();
+    $candidates = array(exyone_waline_local_cdn_dir());
+    $fallback = exyone_waline_local_cdn_fallback_dir();
+    if ($fallback !== '' && !in_array($fallback, $candidates, true)) {
+        $candidates[] = $fallback;
+    }
+
+    $dir = '';
+    $errors = array();
+    foreach ($candidates as $candidate) {
+        if (!is_dir($candidate)) {
+            $parent = dirname($candidate);
+            if (!is_dir($parent) && !@mkdir($parent, 0755, true)) {
+                $last = error_get_last();
+                $errors[] = '无法创建父目录 ' . $parent . '（' . (isset($last['message']) ? $last['message'] : '权限不足') . '）';
+                continue;
+            }
+            if (!@mkdir($candidate, 0755)) {
+                $last = error_get_last();
+                $errors[] = '无法创建本地资源目录 ' . $candidate . '（' . (isset($last['message']) ? $last['message'] : '权限不足') . '）';
+                continue;
+            }
+        }
+        if (!is_writable($candidate)) {
+            $errors[] = '本地资源目录不可写：' . $candidate;
+            continue;
+        }
+        $dir = $candidate;
+        break;
+    }
     if ($dir === '') {
-        return array(false, '无法确定本地资源目录', $version);
-    }
-    if (!is_dir($dir) && !@mkdir($dir, 0755, true)) {
-        return array(false, '无法创建本地资源目录：' . $dir, $version);
-    }
-    if (!is_writable($dir)) {
-        return array(false, '本地资源目录不可写：' . $dir, $version);
+        return array(false, implode('；', $errors), $version);
     }
 
     foreach (array('waline.js', 'waline.css') as $name) {
@@ -128,7 +150,7 @@ function exyone_waline_cdn_download_client($version = null)
         $target = $dir . '/' . $name;
         if (@file_put_contents($tmp, $body) === false) {
             @unlink($tmp);
-            return array(false, '写入 ' . $name . ' 失败，请检查插件目录权限', $version);
+            return array(false, '写入 ' . $name . ' 失败，请检查目录权限：' . $dir, $version);
         }
         if (is_file($target)) {
             @unlink($target);

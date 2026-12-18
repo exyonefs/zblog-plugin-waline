@@ -225,7 +225,7 @@ $localFiles = exyone_waline_local_cdn_files();
               <option value="local" <?php echo $values['cdn_load_mode'] === 'local' ? 'selected="selected"' : ''; ?>>本地加载（cURL 下载到插件目录）</option>
             </select>
             <button type="button" class="button" id="exyone-download-local">下载 CDN 到本地</button>
-            <br /><small>本地资源：<?php echo ($localFiles['script'] && $localFiles['style']) ? '已就绪（版本 ' . exyone_waline_admin_esc(exyone_waline_local_cdn_version()) . '）' : '尚未下载完整'; ?>。下载使用已保存的 CDN 与客户端版本（修改后请先保存设置）；选“本地加载”但文件不完整时会自动回退到在线 CDN。</small>
+            <br /><small>本地资源：<?php echo ($localFiles['script'] && $localFiles['style']) ? '已就绪（版本 ' . exyone_waline_admin_esc(exyone_waline_local_cdn_version()) . '）' : '尚未下载完整'; ?>。下载使用已保存的 CDN 与客户端版本（修改后请先保存设置）；插件目录不可写时自动改用 <code>zb_users/cache/exyone_waline/assets/</code>；选“本地加载”但文件不完整时会自动回退到在线 CDN。</small>
           </td>
         </tr>
         <tr>
@@ -264,7 +264,7 @@ $localFiles = exyone_waline_local_cdn_files();
         </tr>
         <tr>
           <td>评论成功提示文字</td>
-          <td><input type="text" name="exyone_waline[success_message]" value="<?php echo exyone_waline_admin_esc($values['success_message']); ?>" size="50" /><br /><small>仅 Z-BlogPHP 原生模式使用，评论发表成功后在页面顶部短暂显示。</small></td>
+          <td><input type="text" name="exyone_waline[success_message]" value="<?php echo exyone_waline_admin_esc($values['success_message']); ?>" size="50" /><br /><small>仅 Z-BlogPHP 原生模式使用，评论发表成功后以浏览器弹窗显示（与报错提示一致）。</small></td>
         </tr>
         <tr>
           <td>校验 SSL 证书</td>
