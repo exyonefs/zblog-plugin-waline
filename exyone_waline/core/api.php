@@ -8,11 +8,10 @@ if (!defined('ZBP_PATH')) {
 }
 
 /**
- * @param int $timeout 总超时秒数。Waline 使用“响应前落盘”的存储（如 GitHub CSV）时，
- *                     写评论可能远超读取耗时，必须单独放宽。
+ * @param int $timeout 总超时秒数。部分存储方案写评论可能远超读取耗时，必须单独放宽。
  * @return array [json|null, error|null, curlErrno]
  */
-function exyone_waline_request_json($url, $payload = null, $timeout = 10)
+function exyone_waline_request_json($url, $payload = null, $timeout = 10, $extraHeaders = array())
 {
     global $zbp;
 
@@ -69,6 +68,13 @@ function exyone_waline_request_json($url, $payload = null, $timeout = 10)
         $headers[] = 'Content-Type: application/json; charset=utf-8';
         $options[CURLOPT_POST] = true;
         $options[CURLOPT_POSTFIELDS] = $body;
+    }
+    if (is_array($extraHeaders)) {
+        foreach ($extraHeaders as $header) {
+            if (is_string($header) && $header !== '') {
+                $headers[] = $header;
+            }
+        }
     }
     $options[CURLOPT_HTTPHEADER] = $headers;
 
@@ -159,6 +165,23 @@ function exyone_waline_api_get_comments($path, $page = 1, $pageSize = 20, $sortB
     return array($data, null);
 }
 
+/**
+ * 评论者的真实客户端 IP（遵循 ZBP 的 CDN 来源 IP 配置）。
+ */
+function exyone_waline_client_ip()
+{
+    if (function_exists('GetGuestIP')) {
+        $ip = GetGuestIP();
+    } elseif (isset($_SERVER['REMOTE_ADDR'])) {
+        $ip = (string) $_SERVER['REMOTE_ADDR'];
+    } else {
+        $ip = '';
+    }
+    $ip = trim((string) $ip);
+
+    return filter_var($ip, FILTER_VALIDATE_IP) ? $ip : '';
+}
+
 function exyone_waline_api_add_comment($comment)
 {
     $base = exyone_waline_api_base();
@@ -168,8 +191,17 @@ function exyone_waline_api_add_comment($comment)
 
     $url = $base . 'comment?lang=zh-CN';
 
+    // 服务端 cURL 转发会让 Waline 把连接来源识别为 ZBP 服务器 IP；
+    // Waline 开启了 proxy 信任并优先读取 X-Forwarded-For，这里透传真实评论者 IP。
+    $extraHeaders = array();
+    $clientIp = exyone_waline_client_ip();
+    if ($clientIp !== '') {
+        $extraHeaders[] = 'X-Forwarded-For: ' . $clientIp;
+        $extraHeaders[] = 'X-Real-IP: ' . $clientIp;
+    }
+
     // Waline 若使用 GitHub CSV 等“响应前落盘”的存储，写评论会显著慢于读取。
-    return exyone_waline_request_json($url, $comment, 25);
+    return exyone_waline_request_json($url, $comment, 25, $extraHeaders);
 }
 
 /**
